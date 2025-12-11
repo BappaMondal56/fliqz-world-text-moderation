@@ -67,7 +67,7 @@ def worker_loop():
                 payload = json.loads(message)
             except json.JSONDecodeError:
                 print("⚠️ Invalid JSON:", message)
-                continue
+                continue   
 
             # Process message ONCE
             process_redis_message(payload)
