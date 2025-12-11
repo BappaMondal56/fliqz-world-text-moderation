@@ -1,0 +1,65 @@
+# detect_pii.py
+import re
+
+# simple patterns for PII
+EMAIL_RE = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b', re.I)
+PHONE_RE = re.compile(r'(\+?\d{1,3}[\s-]?)?(\d{10}|\d{3}[\s-]\d{3}[\s-]\d{4}|\(\d{3}\)\s*\d{3}[\s-]\d{4})')
+CARD_RE = re.compile(r'\b(?:\d[ -]*?){13,19}\b')  # naive card number (13-19 digits)
+PINCODE_RE = re.compile(r'\b\d{5,6}\b')  # 5-6 digit postal codes
+ADDRESS_KEYWORDS = re.compile(r'\b(flat|apartment|house|street|st\.|road|rd\.|lane|lane\.|colony|nagar|sector|district|city|village|postal|pincode|zip)\b', re.I)
+URL_RE = re.compile(r'(https?:\/\/[^\s]+|www\.[^\s]+)', re.I)
+
+def detect_personal_info(text: str) -> bool:
+    """
+    Return True if PII-like content found.
+    This is intentionally conservative (better false negative than false positive for PII).
+    """
+    if not text:
+        return False
+
+    t = text.strip()
+
+    # quick checks
+    if EMAIL_RE.search(t):
+        return True
+    if PHONE_RE.search(t):
+        return True
+    if CARD_RE.search(t):
+        return True
+    if URL_RE.search(t):
+        return True
+    if PINCODE_RE.search(t):
+        return True
+    if ADDRESS_KEYWORDS.search(t):
+        return True
+
+    # fallback heuristic: many digits mixed with letters
+    digits = sum(ch.isdigit() for ch in t)
+    if digits > 6 and len(t) < 300:  # arbitrary heuristic
+        return True
+
+    return False
+
+
+# ---------------------------------------------------------
+# Example Usage (run: python detect_pii.py)
+# ---------------------------------------------------------
+
+if __name__ == "__main__":
+    tests = [
+        "My email is john@example.com",
+        "Call me at 9876543210",
+        "Here is my address: 12 MG Road, Bangalore",
+        "Visit my site at https://example.com",
+        "I live in sector 21",
+        "This is a harmless message with no PII.",
+        "Random numbers: 1234567890123",
+        " seven eight nine zero one two three four five ",
+        "b m at example dot com",
+    ]
+
+    print("\n🔍 PII Detection Test\n" + "-"*40)
+
+    for t in tests:
+        result = detect_personal_info(t)
+        print(f"Text: {t}\nContains PII? → {result}\n")

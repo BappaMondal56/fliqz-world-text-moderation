@@ -1,0 +1,68 @@
+from datetime import datetime
+from sqlalchemy import select, update, insert
+from database import get_db
+from dynamic_table_loader import get_dynamic_table
+
+def dynamic_upsert(payload: dict, personal=False, minor=False):
+    """
+    Generic UPSERT based on table_name, primary_key, key_value.
+    Works for ANY table.
+    """
+    table_name = payload["tabel_name"]
+    pk_name = payload["primary_key"]
+    pk_value = payload["key_value"]
+
+    # Dynamically load table
+    table = get_dynamic_table(table_name)
+
+    db = next(get_db())
+    now = datetime.now()
+
+    try:
+        # 1. Check if row exists
+        stmt = select(table).where(table.c[pk_name] == pk_value)
+        existing = db.execute(stmt).fetchone()
+
+        # 2. If row exists → UPDATE
+        if existing:
+            update_data = {
+                k: v for k, v in payload.items()
+                if k not in ["tabel_name", "primary_key", "key_value"]
+                and k in table.c
+            }
+            if "updated_at" in table.c:
+                update_data["updated_at"] = now
+
+            stmt = (
+                update(table)
+                .where(table.c[pk_name] == pk_value)
+                .values(update_data)
+            )
+
+            db.execute(stmt)
+            db.commit()
+            return True, "updated"
+
+        # 3. If not exists → INSERT
+        insert_data = {}
+        for col in table.c:
+            name = col.name
+            if name == pk_name:
+                insert_data[name] = pk_value
+            elif name in payload:
+                insert_data[name] = payload[name]
+
+        if "created_at" in table.c:
+            insert_data["created_at"] = now
+        if "updated_at" in table.c:
+            insert_data["updated_at"] = now
+
+        stmt = insert(table).values(insert_data)
+        db.execute(stmt)
+        db.commit()
+
+        return True, "inserted"
+
+    except Exception as e:
+        db.rollback()
+        return False, str(e)
